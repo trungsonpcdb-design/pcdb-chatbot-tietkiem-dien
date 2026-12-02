@@ -1,17 +1,5 @@
-import crypto from "node:crypto";
 import type { KpiRow } from "./types";
 import { KpiFetchError } from "./types";
-
-interface ServiceAccountKey {
-  client_email: string;
-  private_key: string;
-  token_uri?: string;
-}
-
-interface CachedToken {
-  accessToken: string;
-  expiresAt: number;
-}
 
 interface CachedSheet {
   rows: KpiRow[];
@@ -20,83 +8,9 @@ interface CachedSheet {
 }
 
 const SHEET_TTL_MS = 60_000;
-const TOKEN_LEEWAY_MS = 60_000;
-const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 const RANGE = "A1:Z10000";
 
-let tokenCache: CachedToken | null = null;
 const sheetCache = new Map<string, CachedSheet>();
-
-function loadKey(): ServiceAccountKey {
-  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
-  if (!raw) throw new KpiFetchError("Thiếu GOOGLE_SERVICE_ACCOUNT_KEY");
-  let jsonStr = raw.trim();
-  if (!jsonStr.startsWith("{")) {
-    try {
-      jsonStr = Buffer.from(jsonStr, "base64").toString("utf8");
-    } catch {
-      throw new KpiFetchError("GOOGLE_SERVICE_ACCOUNT_KEY không phải JSON hoặc base64 hợp lệ");
-    }
-  }
-  let parsed: ServiceAccountKey;
-  try {
-    parsed = JSON.parse(jsonStr);
-  } catch {
-    throw new KpiFetchError("Không parse được GOOGLE_SERVICE_ACCOUNT_KEY");
-  }
-  if (!parsed.client_email || !parsed.private_key) {
-    throw new KpiFetchError("Service account key thiếu client_email hoặc private_key");
-  }
-  parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
-  return parsed;
-}
-
-function base64url(input: Buffer | string): string {
-  const b = typeof input === "string" ? Buffer.from(input) : input;
-  return b.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-}
-
-async function getAccessToken(): Promise<string> {
-  const now = Date.now();
-  if (tokenCache && tokenCache.expiresAt > now + TOKEN_LEEWAY_MS) return tokenCache.accessToken;
-
-  const key = loadKey();
-  const tokenUri = key.token_uri || "https://oauth2.googleapis.com/token";
-  const header = { alg: "RS256", typ: "JWT" };
-  const iat = Math.floor(now / 1000);
-  const claim = {
-    iss: key.client_email,
-    scope: SHEETS_SCOPE,
-    aud: tokenUri,
-    exp: iat + 3600,
-    iat,
-  };
-  const signingInput = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(claim))}`;
-  const signer = crypto.createSign("RSA-SHA256");
-  signer.update(signingInput);
-  const signature = base64url(signer.sign(key.private_key));
-  const jwt = `${signingInput}.${signature}`;
-
-  const res = await fetch(tokenUri, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: jwt,
-    }),
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new KpiFetchError(`Lỗi lấy access token Google (${res.status}): ${text.slice(0, 200)}`);
-  }
-  const data = (await res.json()) as { access_token?: string; expires_in?: number };
-  if (!data.access_token) throw new KpiFetchError("Google không trả access_token");
-  tokenCache = {
-    accessToken: data.access_token,
-    expiresAt: now + (data.expires_in ?? 3600) * 1000,
-  };
-  return data.access_token;
-}
 
 function parseNumber(s: string | undefined): number | null {
   if (!s) return null;
@@ -166,6 +80,8 @@ export function parseSheetValues(values: string[][]): KpiRow[] {
 export async function fetchKpiSheet(): Promise<{ rows: KpiRow[]; fromCache: boolean; fetchedAt: Date }> {
   const id = process.env.GSHEET_KPI_ID;
   if (!id) throw new KpiFetchError("Thiếu GSHEET_KPI_ID");
+  const apiKey = process.env.GOOGLE_API_KEY;
+  if (!apiKey) throw new KpiFetchError("Thiếu GOOGLE_API_KEY");
 
   const now = Date.now();
   const cached = sheetCache.get(id);
@@ -174,12 +90,10 @@ export async function fetchKpiSheet(): Promise<{ rows: KpiRow[]; fromCache: bool
   }
 
   try {
-    const token = await getAccessToken();
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(RANGE)}?majorDimension=ROWS`;
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(RANGE)}?majorDimension=ROWS&key=${encodeURIComponent(apiKey)}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
     const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
     }).finally(() => clearTimeout(timeout));
     if (!res.ok) {
@@ -202,5 +116,4 @@ export async function fetchKpiSheet(): Promise<{ rows: KpiRow[]; fromCache: bool
 
 export function clearKpiCache(): void {
   sheetCache.clear();
-  tokenCache = null;
 }

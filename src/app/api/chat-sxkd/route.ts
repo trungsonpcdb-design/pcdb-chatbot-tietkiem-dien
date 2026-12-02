@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
 
   const { aliases } = await getUnitAliases();
   const filter = parseFilter(body.message, aliases);
-  const filtered = applyFilter(sheetRows, filter);
+  const filtered = applyFilter(sheetRows, filter, aliases);
 
   if (filtered.length === 0) {
     const weekStr = filter.weeks.join(", ");

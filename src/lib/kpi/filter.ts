@@ -135,11 +135,14 @@ export function parseFilter(message: string, units: UnitAlias[]): KpiFilter {
     "tuan","nay","truoc","thang","tang","giam","so","voi","cua","la","bao","nhieu","the","nao",
     "cho","toi","hoi","xem","tinh","hinh","hien","tai","ganh","ganhnhat","dl","dien","luc",
     "cong","ty","toan","hay","va","hoac","vui","long","cho","biet","moi","hom","nay","nam",
+    "gan","nhat","gannhat","tuangiao","muongnhe","muonglay","muongang","muongcha",
+    "nason","nasonnew","tuchi","dienbienphu","xnct","pxpd","giao","lay","ang","cha",
   ]);
   const indicatorKeywords = Array.from(
     new Set(
       noDia
         .replace(/\d+/g, " ")
+        .replace(/[?!.,;:""''()\[\]{}]/g, "")
         .split(/\s+/)
         .map((w) => w.trim())
         .filter((w) => w.length >= 3 && !stopwords.has(w))
@@ -159,13 +162,21 @@ export function parseFilter(message: string, units: UnitAlias[]): KpiFilter {
   };
 }
 
-export function applyFilter(rows: KpiRow[], filter: KpiFilter): KpiRow[] {
+export function applyFilter(rows: KpiRow[], filter: KpiFilter, units?: UnitAlias[]): KpiRow[] {
   const weekSet = new Set(filter.weeks);
-  const unitSet = new Set(filter.unitKeys.map((u) => u.toLowerCase()));
+
+  const unitNameSet = new Set<string>();
+  for (const key of filter.unitKeys) {
+    unitNameSet.add(key.toLowerCase());
+    if (units) {
+      const ua = units.find((u) => u.name === key);
+      if (ua) ua.aliases.forEach((a) => unitNameSet.add(a.toLowerCase()));
+    }
+  }
 
   const filtered = rows.filter((r) => {
     if (!weekSet.has(r.week)) return false;
-    if (unitSet.size > 0 && !unitSet.has(r.unitName.toLowerCase())) return false;
+    if (unitNameSet.size > 0 && !unitNameSet.has(r.unitName.toLowerCase())) return false;
     if (!filter.defaultIndicatorUsed && filter.indicatorKeywords.length > 0) {
       const ind = stripDiacritics(r.indicator);
       const matches = filter.indicatorKeywords.some((kw) => ind.includes(kw));
