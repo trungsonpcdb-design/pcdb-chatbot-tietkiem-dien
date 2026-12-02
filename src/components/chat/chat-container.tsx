@@ -29,11 +29,18 @@ function buildScriptMessage(node: ScriptNode): ChatMessage {
 
 export function ChatContainer({
   initialScriptId = PICKER_SCRIPT_ID,
+  endpoint = "/api/chat",
+  welcomeMessage,
 }: {
   initialScriptId?: string;
+  endpoint?: string;
+  welcomeMessage?: string;
 }) {
   const [currentScriptId, setCurrentScriptId] = useState<string>(initialScriptId);
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    if (welcomeMessage) {
+      return [{ id: crypto.randomUUID(), role: "assistant" as const, content: welcomeMessage }];
+    }
     // Nếu initialScriptId KHÁC picker (user mở ?kb=solar chẳng hạn),
     // vẫn load thẳng script đó như trước, bỏ qua hero.
     if (initialScriptId === PICKER_SCRIPT_ID) return [];
@@ -43,7 +50,7 @@ export function ChatContainer({
     return rootNode ? [buildScriptMessage(rootNode)] : [];
   });
   const [showHero, setShowHero] = useState<boolean>(
-    initialScriptId === PICKER_SCRIPT_ID
+    !welcomeMessage && initialScriptId === PICKER_SCRIPT_ID
   );
   const [busy, setBusy] = useState(false);
   const sessionIdRef = useRef<string | null>(null);
@@ -198,7 +205,7 @@ export function ChatContainer({
     ]);
 
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -327,7 +334,7 @@ export function ChatContainer({
       ]);
 
       try {
-        const res = await fetch("/api/chat", {
+        const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
