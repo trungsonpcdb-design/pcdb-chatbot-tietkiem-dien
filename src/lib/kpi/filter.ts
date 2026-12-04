@@ -137,6 +137,9 @@ export function parseFilter(message: string, units: UnitAlias[]): KpiFilter {
     "cong","ty","toan","hay","va","hoac","vui","long","cho","biet","moi","hom","nay","nam",
     "gan","nhat","gannhat","tuangiao","muongnhe","muonglay","muongang","muongcha",
     "nason","nasonnew","tuchi","dienbienphu","xnct","pxpd","giao","lay","ang","cha",
+    // Cụm chung — khi user hỏi "số liệu / kết quả / chỉ tiêu / sản xuất kinh doanh / sxkd",
+    // không khoanh vào chỉ tiêu nào cụ thể → bỏ hết để trả về toàn bộ chỉ tiêu.
+    "lieu","san","xuat","kinh","doanh","ket","qua","chi","tieu","sxkd","cao","sao",
   ]);
   const indicatorKeywords = Array.from(
     new Set(
