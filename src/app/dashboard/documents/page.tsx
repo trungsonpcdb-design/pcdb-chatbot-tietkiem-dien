@@ -2,12 +2,12 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { DocumentListTable } from "@/components/dashboard/document-list-table";
-import { requireDbUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function DocumentsPage() {
-  const user = await requireDbUser();
+  const user = await requireAdmin();
   const docs = await prisma.document.findMany({
     orderBy: { createdAt: "desc" },
     include: {

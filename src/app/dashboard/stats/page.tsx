@@ -3,6 +3,7 @@ import { DateRangePicker } from "@/components/dashboard/date-range-picker";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { MessageSquare, Users, TrendingUp, ThumbsDown } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function StatsPage({
 }: {
   searchParams: Promise<{ range?: string }>;
 }) {
+  await requireAdmin();
   const sp = await searchParams;
   const range = Number(sp.range) || 30;
   const days = [7, 30, 90].includes(range) ? range : 30;

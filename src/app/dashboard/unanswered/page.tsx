@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 import { UnansweredRowActions } from "@/components/dashboard/unanswered-row-actions";
+import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function UnansweredPage({
 }: {
   searchParams: Promise<{ filter?: string }>;
 }) {
+  await requireAdmin();
   const sp = await searchParams;
   const filter: Filter = sp.filter === "reviewed" ? "reviewed" : sp.filter === "all" ? "all" : "pending";
   const where = filter === "pending" ? { reviewed: false } : filter === "reviewed" ? { reviewed: true } : {};
