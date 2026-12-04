@@ -355,7 +355,7 @@ export function ChatContainer({
   );
 
   return (
-    <div className="flex flex-1 flex-col bg-white">
+    <div className="flex flex-1 min-h-0 flex-col bg-white">
       <MessageList
         messages={messages}
         onFormSubmit={sendForm}
