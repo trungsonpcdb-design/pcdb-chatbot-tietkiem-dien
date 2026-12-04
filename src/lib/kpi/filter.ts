@@ -140,6 +140,8 @@ export function parseFilter(message: string, units: UnitAlias[]): KpiFilter {
     // Cụm chung — khi user hỏi "số liệu / kết quả / chỉ tiêu / sản xuất kinh doanh / sxkd",
     // không khoanh vào chỉ tiêu nào cụ thể → bỏ hết để trả về toàn bộ chỉ tiêu.
     "lieu","san","xuat","kinh","doanh","ket","qua","chi","tieu","sxkd","cao","sao",
+    // Địa danh hay xuất hiện trong "Công ty Điện lực Điện Biên (Phủ)" — không phải tên chỉ tiêu.
+    "bien","phu","dienbien",
   ]);
   const indicatorKeywords = Array.from(
     new Set(
