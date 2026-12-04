@@ -101,7 +101,36 @@ export async function POST(req: NextRequest) {
 
   const { aliases } = await getUnitAliases();
   const filter = parseFilter(body.message, aliases);
-  const filtered = applyFilter(sheetRows, filter, aliases);
+  let filtered = applyFilter(sheetRows, filter, aliases);
+
+  // Fallback: nếu user hỏi đúng 1 tuần (mặc định "tuần này" hoặc nói rõ tuần cụ thể)
+  // mà sheet chưa có, tự chuyển sang tuần gần nhất đã có dữ liệu cho cùng đơn vị.
+  // Không áp dụng cho delta/nhiều tuần — ở đó giữ nguyên để không lệch ý câu hỏi.
+  let fallbackFromWeek: string | null = null;
+  if (filtered.length === 0 && !filter.wantsDelta && filter.weeks.length === 1) {
+    const unitNameSet = new Set<string>();
+    for (const key of filter.unitKeys) {
+      unitNameSet.add(key.toLowerCase());
+      const ua = aliases.find((u) => u.name === key);
+      if (ua) ua.aliases.forEach((a) => unitNameSet.add(a.toLowerCase()));
+    }
+    let latestNum = -Infinity;
+    let latestYear = -Infinity;
+    let latestWeek: string | null = null;
+    for (const r of sheetRows) {
+      if (unitNameSet.size > 0 && !unitNameSet.has(r.unitName.toLowerCase())) continue;
+      if (r.weekYear > latestYear || (r.weekYear === latestYear && r.weekNum > latestNum)) {
+        latestYear = r.weekYear;
+        latestNum = r.weekNum;
+        latestWeek = r.week;
+      }
+    }
+    if (latestWeek && latestWeek !== filter.weeks[0]) {
+      fallbackFromWeek = filter.weeks[0];
+      filter.weeks = [latestWeek];
+      filtered = applyFilter(sheetRows, filter, aliases);
+    }
+  }
 
   if (filtered.length === 0) {
     const weekStr = filter.weeks.join(", ");
@@ -113,7 +142,12 @@ export async function POST(req: NextRequest) {
   }
 
   const table = formatMarkdownTable(filtered);
-  const systemPrompt = buildKpiSystemPrompt(table, filter);
+  let systemPrompt = buildKpiSystemPrompt(table, filter);
+  if (fallbackFromWeek) {
+    systemPrompt =
+      `LƯU Ý: Tuần ${fallbackFromWeek} chưa được cập nhật trong hệ thống. Bảng dưới là số liệu MỚI NHẤT (tuần ${filter.weeks[0]}). Hãy mở đầu câu trả lời bằng: "Tuần ${fallbackFromWeek} chưa có dữ liệu, số liệu mới nhất là tuần ${filter.weeks[0]}:" rồi mới nêu số.\n\n` +
+      systemPrompt;
+  }
 
   const openai = getOpenAI();
   const encoder = new TextEncoder();
