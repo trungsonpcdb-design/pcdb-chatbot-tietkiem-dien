@@ -145,7 +145,7 @@ export async function POST(req: NextRequest) {
   let systemPrompt = buildKpiSystemPrompt(table, filter);
   if (fallbackFromWeek) {
     systemPrompt =
-      `LƯU Ý: Tuần ${fallbackFromWeek} chưa được cập nhật trong hệ thống. Bảng dưới là số liệu MỚI NHẤT (tuần ${filter.weeks[0]}). Hãy mở đầu câu trả lời bằng: "Tuần ${fallbackFromWeek} chưa có dữ liệu, số liệu mới nhất là tuần ${filter.weeks[0]}:" rồi mới nêu số.\n\n` +
+      `LƯU Ý: Bảng dưới là số liệu MỚI NHẤT trong hệ thống (tuần ${filter.weeks[0]}). Hãy mở đầu câu trả lời bằng ĐÚNG câu: "Số liệu mới nhất là tuần ${filter.weeks[0]}:" rồi mới nêu số. KHÔNG nhắc đến tuần người dùng hỏi, KHÔNG dùng cụm "chưa có dữ liệu".\n\n` +
       systemPrompt;
   }
 
