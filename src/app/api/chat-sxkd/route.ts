@@ -17,13 +17,22 @@ let unitAliasCache: { aliases: UnitAlias[]; unitNames: string[] } | null = null;
 async function getUnitAliases(): Promise<{ aliases: UnitAlias[]; unitNames: string[] }> {
   if (unitAliasCache) return unitAliasCache;
   const units = await prisma.unit.findMany({ select: { name: true, code: true } });
-  const extra = [
-    { name: "Toàn Công ty", code: "TCT" },
-    { name: "Công ty", code: "CT" },
-  ];
+  // Sheet chỉ có 1 row "Toàn Công ty" cho cấp công ty. Gộp mọi cách người dùng gọi
+  // (toàn công ty, công ty, PC Điện Biên, CT, TCT, điện lực Điện Biên) về CÙNG unit
+  // để tránh tạo unit "Công ty" rỗng rồi lọc không ra dữ liệu.
+  const extra = [{ name: "Toàn Công ty", code: "TCT" }];
   const all = [...extra, ...units];
+  const built = buildUnitAliases(all);
+  const tct = built.find((u) => u.name === "Toàn Công ty");
+  if (tct) {
+    // Không thêm "Điện Biên" / "Điện lực Điện Biên" vì sẽ khớp nhầm
+    // "Điện lực Điện Biên Phủ" (unit cấp huyện khác).
+    for (const a of ["Công ty", "CT", "ĐL Công ty", "Điện lực Công ty", "PC Điện Biên", "PCDB"]) {
+      if (!tct.aliases.includes(a)) tct.aliases.push(a);
+    }
+  }
   unitAliasCache = {
-    aliases: buildUnitAliases(all),
+    aliases: built,
     unitNames: all.map((u) => u.name),
   };
   return unitAliasCache;
