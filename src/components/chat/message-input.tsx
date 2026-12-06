@@ -29,6 +29,7 @@ export function MessageInput({
 
   useEffect(() => {
     if (!listening) return;
+    if (!transcript) return; // tránh clobber text khi reset() sau submit vẫn chạy trước setListening(false)
     const base = baseBeforeListenRef.current;
     setText(base ? `${base} ${transcript}`.trim() : transcript);
   }, [transcript, listening]);
@@ -81,7 +82,11 @@ export function MessageInput({
       return;
     }
     shouldAutoSubmitRef.current = true;
-    baseBeforeListenRef.current = text.trim();
+    // Luôn clear text cũ khi bắt đầu nói — dù câu trước đã submit, iOS
+    // Safari (và PWA standalone) đôi khi không update kịp setText("")
+    // nên text cũ sót lại. Clear ở đây đảm bảo voice input luôn fresh.
+    setText("");
+    baseBeforeListenRef.current = "";
     start();
   }
 
