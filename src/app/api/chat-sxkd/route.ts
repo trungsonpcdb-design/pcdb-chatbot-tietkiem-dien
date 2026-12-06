@@ -3,42 +3,10 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { getOpenAI, CHAT_MODEL, MAX_OUTPUT_TOKENS } from "@/lib/openai";
 import { checkRateLimit, hashIp } from "@/lib/rate-limit";
-import { fetchKpiSheet } from "@/lib/kpi/sheets-client";
-import { parseFilter, applyFilter, buildUnitAliases, type UnitAlias } from "@/lib/kpi/filter";
-import { formatMarkdownTable } from "@/lib/kpi/format";
-import { buildKpiSystemPrompt } from "@/lib/kpi/prompt";
-import { KpiFetchError } from "@/lib/kpi/types";
-import { looksLikeMonthlyQuestion } from "@/lib/sxkd-monthly/detector";
 import { buildMonthlyPromptSection } from "@/lib/sxkd-monthly/prompt";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
-
-let unitAliasCache: { aliases: UnitAlias[]; unitNames: string[] } | null = null;
-
-async function getUnitAliases(): Promise<{ aliases: UnitAlias[]; unitNames: string[] }> {
-  if (unitAliasCache) return unitAliasCache;
-  const units = await prisma.unit.findMany({ select: { name: true, code: true } });
-  // Sheet chỉ có 1 row "Toàn Công ty" cho cấp công ty. Gộp mọi cách người dùng gọi
-  // (toàn công ty, công ty, PC Điện Biên, CT, TCT, điện lực Điện Biên) về CÙNG unit
-  // để tránh tạo unit "Công ty" rỗng rồi lọc không ra dữ liệu.
-  const extra = [{ name: "Toàn Công ty", code: "TCT" }];
-  const all = [...extra, ...units];
-  const built = buildUnitAliases(all);
-  const tct = built.find((u) => u.name === "Toàn Công ty");
-  if (tct) {
-    // Không thêm "Điện Biên" / "Điện lực Điện Biên" vì sẽ khớp nhầm
-    // "Điện lực Điện Biên Phủ" (unit cấp huyện khác).
-    for (const a of ["Công ty", "CT", "ĐL Công ty", "Điện lực Công ty", "PC Điện Biên", "PCDB"]) {
-      if (!tct.aliases.includes(a)) tct.aliases.push(a);
-    }
-  }
-  unitAliasCache = {
-    aliases: built,
-    unitNames: all.map((u) => u.name),
-  };
-  return unitAliasCache;
-}
 
 interface ChatBody {
   sessionId?: string;
@@ -96,97 +64,21 @@ export async function POST(req: NextRequest) {
     content: h.content,
   }));
 
-  // Chỉ dùng Sheet (tuần) khi user NÓI RÕ "tuần". Mọi câu hỏi khác (gồm
-  // cả câu mơ hồ "kết quả SXKD thế nào") ưu tiên báo cáo tháng mới nhất
-  // từ DB nếu có — vì đó là bức tranh tổng thể, mới hơn, có cả lũy kế.
-  const hasWeeklyIntent = /\btu[aầ]n\b/i.test(body.message);
-  const hasMonthlyIntent = looksLikeMonthlyQuestion(body.message);
-
-  if (!hasWeeklyIntent) {
-    const latest = await prisma.sxkdMonthlyReport.findFirst({
-      orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
-    });
-    if (latest) {
-      const monthlyPrompt = buildMonthlyPromptSection({
-        periodLabel: latest.periodLabel,
-        dataUpdatedTo: latest.dataUpdatedTo,
-        markdown: latest.markdown,
-      });
-      return streamFromPrompt(monthlyPrompt, historyForLLM, sessionId);
-    }
-    if (hasMonthlyIntent) {
-      return streamOneShot(
-        "Chưa có báo cáo SXKD tháng nào trong hệ thống. Admin vui lòng upload tại Dashboard → Báo cáo SXKD tháng.",
-        sessionId
-      );
-    }
-    // Không có monthly intent, không có report → fall về Sheet (tuần).
-  }
-
-  let sheetRows;
-  try {
-    const result = await fetchKpiSheet();
-    sheetRows = result.rows;
-  } catch (err) {
-    const msg = err instanceof KpiFetchError ? err.message : "Chưa kết nối được bảng số liệu SXKD";
-    console.error("[chat-sxkd] fetchKpiSheet error:", err);
-    return streamOneShot(`⚠️ ${msg}. Vui lòng thử lại sau.`, sessionId);
-  }
-
-  if (sheetRows.length === 0) {
-    return streamOneShot("Chưa có dữ liệu SXKD trong hệ thống. Vui lòng kiểm tra file Google Sheets.", sessionId);
-  }
-
-  const { aliases } = await getUnitAliases();
-  const filter = parseFilter(body.message, aliases);
-  let filtered = applyFilter(sheetRows, filter, aliases);
-
-  // Fallback: nếu user hỏi đúng 1 tuần (mặc định "tuần này" hoặc nói rõ tuần cụ thể)
-  // mà sheet chưa có, tự chuyển sang tuần gần nhất đã có dữ liệu cho cùng đơn vị.
-  // Không áp dụng cho delta/nhiều tuần — ở đó giữ nguyên để không lệch ý câu hỏi.
-  let fallbackFromWeek: string | null = null;
-  if (filtered.length === 0 && !filter.wantsDelta && filter.weeks.length === 1) {
-    const unitNameSet = new Set<string>();
-    for (const key of filter.unitKeys) {
-      unitNameSet.add(key.toLowerCase());
-      const ua = aliases.find((u) => u.name === key);
-      if (ua) ua.aliases.forEach((a) => unitNameSet.add(a.toLowerCase()));
-    }
-    let latestNum = -Infinity;
-    let latestYear = -Infinity;
-    let latestWeek: string | null = null;
-    for (const r of sheetRows) {
-      if (unitNameSet.size > 0 && !unitNameSet.has(r.unitName.toLowerCase())) continue;
-      if (r.weekYear > latestYear || (r.weekYear === latestYear && r.weekNum > latestNum)) {
-        latestYear = r.weekYear;
-        latestNum = r.weekNum;
-        latestWeek = r.week;
-      }
-    }
-    if (latestWeek && latestWeek !== filter.weeks[0]) {
-      fallbackFromWeek = filter.weeks[0];
-      filter.weeks = [latestWeek];
-      filtered = applyFilter(sheetRows, filter, aliases);
-    }
-  }
-
-  if (filtered.length === 0) {
-    const weekStr = filter.weeks.join(", ");
-    const unitStr = filter.unitKeys.join(", ");
+  const latest = await prisma.sxkdMonthlyReport.findFirst({
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
+  });
+  if (!latest) {
     return streamOneShot(
-      `Hiện chưa có dữ liệu cho tuần ${weekStr} — ${unitStr} trong hệ thống. Vui lòng kiểm tra lại với phòng nhập liệu.`,
+      "Chưa có báo cáo SXKD nào trong hệ thống. Admin vui lòng upload tại Dashboard → Báo cáo SXKD tháng.",
       sessionId
     );
   }
 
-  const table = formatMarkdownTable(filtered);
-  let systemPrompt = buildKpiSystemPrompt(table, filter);
-  if (fallbackFromWeek) {
-    systemPrompt =
-      `LƯU Ý: Bảng dưới là số liệu MỚI NHẤT trong hệ thống (tuần ${filter.weeks[0]}). Hãy mở đầu câu trả lời bằng ĐÚNG câu: "Số liệu mới nhất là tuần ${filter.weeks[0]}:" rồi mới nêu số. KHÔNG nhắc đến tuần người dùng hỏi, KHÔNG dùng cụm "chưa có dữ liệu".\n\n` +
-      systemPrompt;
-  }
-
+  const systemPrompt = buildMonthlyPromptSection({
+    periodLabel: latest.periodLabel,
+    dataUpdatedTo: latest.dataUpdatedTo,
+    markdown: latest.markdown,
+  });
   return streamFromPrompt(systemPrompt, historyForLLM, sessionId);
 }
 
