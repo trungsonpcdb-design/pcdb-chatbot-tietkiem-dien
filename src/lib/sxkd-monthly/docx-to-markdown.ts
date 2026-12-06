@@ -20,6 +20,60 @@ function stripTags(s: string): string {
   return decodeEntities(s.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Mammoth bỏ merged cells → header row 0 có ít cell hơn data (ví dụ
+ * bảng tổng SXKD: r0=5, r1=6, data=9). Giải constraint backward để tìm
+ * số merged cell mỗi tier rồi dựng lại header "top — sub" đúng cột.
+ * Hỗ trợ 1-3 tier header (bảng công tơ có 3 tier).
+ */
+function solveMerges(headerTiers: string[][], dataCols: number): number[] | null {
+  const n = headerTiers.length;
+  if (n === 0) return [];
+  if (n === 1) return [0];
+  const effectiveWidth = new Array(n).fill(0);
+  effectiveWidth[n - 1] = headerTiers[n - 1].length;
+  const mergedAt = new Array(n).fill(0);
+  const tryTier = (t: number): boolean => {
+    if (t < 0) return effectiveWidth[0] === dataCols;
+    const maxM = Math.min(headerTiers[t].length, effectiveWidth[t + 1]);
+    const minM = t < n - 1 ? 1 : 0;
+    for (let m = minM; m <= maxM; m++) {
+      if (m > 0 && effectiveWidth[t + 1] % m !== 0) continue;
+      mergedAt[t] = m;
+      effectiveWidth[t] = (headerTiers[t].length - m) + effectiveWidth[t + 1];
+      if (t === 0) {
+        if (effectiveWidth[0] === dataCols) return true;
+        continue;
+      }
+      if (tryTier(t - 1)) return true;
+    }
+    return false;
+  };
+  return tryTier(n - 2) ? mergedAt : null;
+}
+
+function expandWithMerges(headerTiers: string[][], mergedAt: number[]): string[] {
+  const n = headerTiers.length;
+  let expanded = [...headerTiers[n - 1]];
+  for (let t = n - 2; t >= 0; t--) {
+    const top = headerTiers[t];
+    const M = mergedAt[t];
+    const U = top.length - M;
+    const subPerTop = M > 0 ? Math.floor(expanded.length / M) : 0;
+    const out: string[] = [];
+    for (let i = 0; i < U; i++) out.push(top[i]);
+    for (let g = 0; g < M; g++) {
+      const topLabel = top[U + g];
+      for (let s = 0; s < subPerTop; s++) {
+        const subLabel = expanded[g * subPerTop + s];
+        out.push(subLabel && subLabel.trim() ? `${topLabel} — ${subLabel}` : topLabel);
+      }
+    }
+    expanded = out;
+  }
+  return expanded;
+}
+
 function tableHtmlToMarkdown(tableHtml: string): string {
   const rowMatches = [...tableHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
   if (rowMatches.length === 0) return "";
@@ -30,14 +84,47 @@ function tableHtmlToMarkdown(tableHtml: string): string {
     rows.push(cellMatches.map((c) => stripTags(c[1]).replace(/\|/g, "\\|") || " "));
   }
   if (rows.length === 0) return "";
-  const colCount = Math.max(...rows.map((r) => r.length));
+  const dataCols = Math.max(...rows.map((r) => r.length));
+
+  // Header tiers = dòng liên tiếp từ đầu có cell count < dataCols.
+  let bodyStart = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].length === dataCols) { bodyStart = i; break; }
+    bodyStart = i + 1;
+  }
+  if (bodyStart === 0) bodyStart = 1; // All rows full; row 0 là header.
+  const headerTiers = rows.slice(0, bodyStart);
+
+  let header: string[];
+  if (headerTiers.length <= 1) {
+    header = [...(headerTiers[0] ?? [])];
+    while (header.length < dataCols) header.push(" ");
+  } else {
+    const merges = solveMerges(headerTiers, dataCols);
+    if (merges) {
+      header = expandWithMerges(headerTiers, merges);
+    } else {
+      // Fallback: nối tất cả header rows bằng " — ", pad.
+      header = headerTiers[0].slice();
+      for (let t = 1; t < headerTiers.length; t++) {
+        for (let i = 0; i < headerTiers[t].length; i++) {
+          const pos = Math.min(i, header.length - 1);
+          header[pos] = header[pos] && header[pos].trim()
+            ? `${header[pos]} — ${headerTiers[t][i]}`
+            : headerTiers[t][i];
+        }
+      }
+      while (header.length < dataCols) header.push(" ");
+    }
+  }
+
   const pad = (r: string[]) => {
-    while (r.length < colCount) r.push(" ");
-    return r;
+    const copy = [...r];
+    while (copy.length < dataCols) copy.push(" ");
+    return copy;
   };
-  const header = pad([...rows[0]]);
-  const body = rows.slice(1).map(pad);
-  const sep = Array(colCount).fill("---");
+  const body = rows.slice(bodyStart).map(pad);
+  const sep = new Array(dataCols).fill("---");
   const render = (r: string[]) => `| ${r.join(" | ")} |`;
   return [render(header), render(sep), ...body.map(render)].join("\n");
 }
