@@ -8,6 +8,8 @@ import { parseFilter, applyFilter, buildUnitAliases, type UnitAlias } from "@/li
 import { formatMarkdownTable } from "@/lib/kpi/format";
 import { buildKpiSystemPrompt } from "@/lib/kpi/prompt";
 import { KpiFetchError } from "@/lib/kpi/types";
+import { looksLikeMonthlyQuestion } from "@/lib/sxkd-monthly/detector";
+import { buildMonthlyPromptSection } from "@/lib/sxkd-monthly/prompt";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -94,6 +96,28 @@ export async function POST(req: NextRequest) {
     content: h.content,
   }));
 
+  const hasWeeklyIntent = /\btu[aầ]n\b/i.test(body.message);
+  const hasMonthlyIntent = looksLikeMonthlyQuestion(body.message);
+  const useMonthly = hasMonthlyIntent && !hasWeeklyIntent;
+
+  if (useMonthly) {
+    const latest = await prisma.sxkdMonthlyReport.findFirst({
+      orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
+    });
+    if (!latest) {
+      return streamOneShot(
+        "Chưa có báo cáo SXKD tháng nào trong hệ thống. Admin vui lòng upload tại Dashboard → Báo cáo SXKD tháng.",
+        sessionId
+      );
+    }
+    const monthlyPrompt = buildMonthlyPromptSection({
+      periodLabel: latest.periodLabel,
+      dataUpdatedTo: latest.dataUpdatedTo,
+      markdown: latest.markdown,
+    });
+    return streamFromPrompt(monthlyPrompt, historyForLLM, sessionId);
+  }
+
   let sheetRows;
   try {
     const result = await fetchKpiSheet();
@@ -158,6 +182,14 @@ export async function POST(req: NextRequest) {
       systemPrompt;
   }
 
+  return streamFromPrompt(systemPrompt, historyForLLM, sessionId);
+}
+
+function streamFromPrompt(
+  systemPrompt: string,
+  historyForLLM: { role: "user" | "assistant"; content: string }[],
+  sessionId: string
+): Response {
   const openai = getOpenAI();
   const encoder = new TextEncoder();
 

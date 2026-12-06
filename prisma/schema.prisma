@@ -188,6 +188,26 @@ model HighConsumptionCustomer {
   @@index([consumptionKwh])
 }
 
+/// Báo cáo SXKD hàng tháng admin upload từ docx. Mỗi kỳ 1 record,
+/// nội dung markdown đã convert sẵn để inject thẳng vào prompt chat-sxkd.
+model SxkdMonthlyReport {
+  id            String   @id @default(cuid())
+  periodMonth   Int
+  periodYear    Int
+  periodLabel   String
+  dataUpdatedTo DateTime
+  markdown      String
+  blobUrl       String
+  fileName      String
+  fileSize      Int
+  uploadedBy    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([periodMonth, periodYear])
+  @@index([periodYear, periodMonth])
+}
+
 model SemanticCache {
   id                String    @id @default(cuid())
   question          String

@@ -1,10 +1,12 @@
 import { requireDbUser } from "@/lib/auth";
 import { ChatContainer } from "@/components/chat/chat-container";
 
-const WELCOME = `Chào anh/chị, em có thể trả lời các câu hỏi về chỉ tiêu SXKD hàng tuần. Ví dụ:
+const WELCOME = `Chào anh/chị, em có thể trả lời các câu hỏi về chỉ tiêu SXKD hàng tuần và báo cáo tháng. Ví dụ:
 • *Tuần này toàn công ty thế nào?*
 • *Tổn thất ĐL Tuần Giáo 4 tuần gần nhất?*
-• *Số khách hàng tăng bao nhiêu so với tuần trước?*`;
+• *Thương phẩm tháng 11?*
+• *Lũy kế năm nay doanh thu bao nhiêu?*
+• *ĐMTMN cả năm đạt bao nhiêu kWp?*`;
 
 export default async function SoLieuSxkdPage() {
   await requireDbUser();

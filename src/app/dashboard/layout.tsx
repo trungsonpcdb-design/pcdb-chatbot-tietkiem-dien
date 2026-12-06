@@ -21,6 +21,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         { href: "/dashboard/solieu_sxkd", label: "Số liệu SXKD", icon: "📋" },
         { href: "/dashboard/admin/users", label: "Quản lý nhân viên", icon: "🛡️" },
         { href: "/dashboard/admin/upload-customers", label: "Nạp DS KH ≥500 kWh", icon: "📤" },
+        { href: "/dashboard/admin/sxkd-monthly", label: "Báo cáo SXKD tháng", icon: "🗓️" },
       ]
     : [
         { href: "/dashboard", label: "Tổng quan", icon: "📊", exact: true },
