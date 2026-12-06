@@ -1,0 +1,26 @@
+{
+  "name": "Trợ lý AI PC Điện Biên",
+  "short_name": "Trợ lý PCDB",
+  "description": "Chatbot tư vấn khách hàng và tra cứu số liệu SXKD của Công ty Điện lực Điện Biên",
+  "start_url": "/dashboard/solieu_sxkd",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
