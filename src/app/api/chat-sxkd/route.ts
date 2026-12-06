@@ -96,26 +96,31 @@ export async function POST(req: NextRequest) {
     content: h.content,
   }));
 
+  // Chỉ dùng Sheet (tuần) khi user NÓI RÕ "tuần". Mọi câu hỏi khác (gồm
+  // cả câu mơ hồ "kết quả SXKD thế nào") ưu tiên báo cáo tháng mới nhất
+  // từ DB nếu có — vì đó là bức tranh tổng thể, mới hơn, có cả lũy kế.
   const hasWeeklyIntent = /\btu[aầ]n\b/i.test(body.message);
   const hasMonthlyIntent = looksLikeMonthlyQuestion(body.message);
-  const useMonthly = hasMonthlyIntent && !hasWeeklyIntent;
 
-  if (useMonthly) {
+  if (!hasWeeklyIntent) {
     const latest = await prisma.sxkdMonthlyReport.findFirst({
       orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
     });
-    if (!latest) {
+    if (latest) {
+      const monthlyPrompt = buildMonthlyPromptSection({
+        periodLabel: latest.periodLabel,
+        dataUpdatedTo: latest.dataUpdatedTo,
+        markdown: latest.markdown,
+      });
+      return streamFromPrompt(monthlyPrompt, historyForLLM, sessionId);
+    }
+    if (hasMonthlyIntent) {
       return streamOneShot(
         "Chưa có báo cáo SXKD tháng nào trong hệ thống. Admin vui lòng upload tại Dashboard → Báo cáo SXKD tháng.",
         sessionId
       );
     }
-    const monthlyPrompt = buildMonthlyPromptSection({
-      periodLabel: latest.periodLabel,
-      dataUpdatedTo: latest.dataUpdatedTo,
-      markdown: latest.markdown,
-    });
-    return streamFromPrompt(monthlyPrompt, historyForLLM, sessionId);
+    // Không có monthly intent, không có report → fall về Sheet (tuần).
   }
 
   let sheetRows;
