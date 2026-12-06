@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { putPrivate } from "@/lib/blob";
 import { convertDocxToMarkdown } from "@/lib/sxkd-monthly/docx-to-markdown";
+import { annotateMarkdown } from "@/lib/sxkd-monthly/annotate";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -105,6 +106,33 @@ export async function POST(req: NextRequest) {
   }
 
   const periodLabel = `Tháng ${pad2(month)}/${year}`;
+
+  // Baseline cho diff per-row: ưu tiên bản upload cùng (tháng, năm) nếu
+  // đang re-override; nếu kỳ mới hoàn toàn thì fallback kỳ gần nhất trước.
+  const existingSamePeriod = await prisma.sxkdMonthlyReport.findUnique({
+    where: { periodMonth_periodYear: { periodMonth: month, periodYear: year } },
+    select: { markdown: true },
+  });
+  let baselineMarkdown: string | null = existingSamePeriod?.markdown ?? null;
+  if (!baselineMarkdown) {
+    const prev = await prisma.sxkdMonthlyReport.findFirst({
+      where: {
+        OR: [
+          { periodYear: { lt: year } },
+          { periodYear: year, periodMonth: { lt: month } },
+        ],
+      },
+      orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
+      select: { markdown: true },
+    });
+    baselineMarkdown = prev?.markdown ?? null;
+  }
+  const annotatedMarkdown = annotateMarkdown({
+    newMarkdown: converted.markdown,
+    newDate: dataUpdatedTo,
+    baselineMarkdown,
+  });
+
   const blob = await putPrivate("sxkd-monthly", file.name, buf, file.type || "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
 
   const saved = await prisma.sxkdMonthlyReport.upsert({
@@ -112,7 +140,7 @@ export async function POST(req: NextRequest) {
     update: {
       periodLabel,
       dataUpdatedTo,
-      markdown: converted.markdown,
+      markdown: annotatedMarkdown,
       blobUrl: blob.url,
       fileName: file.name,
       fileSize: file.size,
@@ -123,7 +151,7 @@ export async function POST(req: NextRequest) {
       periodYear: year,
       periodLabel,
       dataUpdatedTo,
-      markdown: converted.markdown,
+      markdown: annotatedMarkdown,
       blobUrl: blob.url,
       fileName: file.name,
       fileSize: file.size,
@@ -148,7 +176,7 @@ export async function POST(req: NextRequest) {
       period: converted.detectedPeriod,
       dataUpdatedTo: converted.detectedDataUpdatedTo,
     },
-    markdownPreview: converted.markdown.slice(0, 2000),
+    markdownPreview: annotatedMarkdown.slice(0, 2000),
   });
 }
 
