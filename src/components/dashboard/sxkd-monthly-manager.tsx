@@ -175,7 +175,7 @@ export function SxkdMonthlyManager() {
         {preview && (
           <details className="mt-3 border rounded p-3 bg-slate-50 text-xs">
             <summary className="cursor-pointer text-slate-700 font-medium">
-              Xem preview markdown (2000 ký tự đầu)
+              Xem markdown đã parse (đầy đủ) — kiểm tra chỉ tiêu mới có vào không
             </summary>
             <pre className="mt-2 whitespace-pre-wrap text-slate-700 max-h-96 overflow-auto">{preview}</pre>
           </details>

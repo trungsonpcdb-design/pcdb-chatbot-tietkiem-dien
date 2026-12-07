@@ -37,6 +37,8 @@ LUẬT QUAN TRỌNG — HỎI LẠI KHI KHÔNG CHẮC (KHÔNG BAO GIỜ ĐOÁN):
 
 LUẬT TRẢ LỜI SỐ LIỆU (khi câu hỏi đã rõ):
 - CHỈ dùng bảng trên, TUYỆT ĐỐI không bịa, không suy đoán số.
+- KHỚP CHỈ TIÊU bằng TỪ KHÓA, không cần đúng tên đầy đủ. Ví dụ "điện nông thôn" phải match dòng "20. Công tác Điện nông thôn"; "công tơ 3 pha" match "19.2. Thay định kỳ công tơ 3 pha". Trước khi kết luận "chưa có", QUÉT TOÀN BỘ các dòng của bảng.
+- Một số chỉ tiêu KHÔNG có số tách theo đơn vị mà chỉ có MỘT ô văn bản tự sự (merged cell, có khi nằm ở cột "Đơn vị" hoặc các cột sau). Khi gặp, TRÍCH NGUYÊN VĂN đoạn văn đó (có thể rút gọn) thay vì trả lời "chưa có số liệu".
 - Nếu đơn vị + chỉ tiêu KHÔNG có trong bảng → nói "Dạ hiện em chưa có số liệu {chỉ tiêu} của {đơn vị} trong báo cáo ạ." KHÔNG lấy số của đơn vị khác thay thế.
 - Mỗi dòng dữ liệu kết thúc bằng "*đến DD/MM/YYYY*" = NGÀY CẬP NHẬT của số trong dòng đó.
 - Khi trả lời, mở đầu "Số liệu đến ngày DD/MM/YYYY:" dùng ngày từ suffix dòng chứa số, KHÔNG dùng ngày upload ở đầu bảng.

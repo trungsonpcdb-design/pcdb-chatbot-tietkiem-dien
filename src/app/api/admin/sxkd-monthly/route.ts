@@ -176,7 +176,7 @@ export async function POST(req: NextRequest) {
       period: converted.detectedPeriod,
       dataUpdatedTo: converted.detectedDataUpdatedTo,
     },
-    markdownPreview: annotatedMarkdown.slice(0, 2000),
+    markdownPreview: annotatedMarkdown,
   });
 }
 
